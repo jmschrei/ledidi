@@ -852,3 +852,42 @@ def test_ledidi_n_samples_detached(model, X, y_bar):
 	assert not X_bar.requires_grad
 	assert X_bar.grad_fn is None
 	assert X_bar.shape == (8, 4, 12)
+
+
+###
+# input_mask over unknown (all-zero) columns
+#
+# Masking an all-zero column leaves every channel weight at -inf, which used to
+# make Gumbel-softmax return NaN, poison every iteration's loss, and leave
+# post-fit samples containing NaN.
+
+
+@pytest.mark.parametrize("random_state", [0, None])
+def test_ledidi_input_mask_preserves_unknown_columns(model, X, y_bar,
+	random_state):
+	X_n = X.clone()
+	X_n[0, :, 0] = 0.0
+	X_n[0, :, 2] = 0.0
+
+	input_mask = torch.zeros(12, dtype=torch.bool)
+	input_mask[:3] = True
+
+	X_bar, designer, history = ledidi(model, X_n, y_bar, input_mask=input_mask,
+		batch_size=4, max_iter=50, random_state=random_state,
+		return_designer=True, return_history=True, device='cpu', verbose=False)
+
+	assert all(torch.isfinite(torch.tensor(history['total_loss'])))
+	assert torch.isfinite(X_bar).all()
+	assert torch.all(X_bar[:, :, 0] == 0)
+	assert torch.all(X_bar[:, :, 2] == 0)
+	assert torch.all(X_bar[:, :, 1] == X_n[:, :, 1])
+	assert torch.all(X_bar[:, :, 3:].sum(dim=1) == 1)
+	assert (X_bar[:, :, 3:] != X_n[:, :, 3:]).any()
+
+	X_samples = ledidi(model, X_n, y_bar, input_mask=input_mask, batch_size=4,
+		n_samples=6, max_iter=10, random_state=random_state, device='cpu',
+		verbose=False)
+	assert torch.isfinite(X_samples).all()
+	assert torch.all(X_samples[:, :, [0, 2]] == 0)
+	assert torch.all(X_samples[:, :, 3:].sum(dim=1) == 1)
+	assert torch.isfinite(designer(X_n)).all()

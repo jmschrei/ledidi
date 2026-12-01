@@ -514,17 +514,21 @@ class Ledidi(torch.nn.Module):
             self.weights.shape[2]))
 
         logits = torch.log(X + self.eps) + self.weights
+        known = ~torch.all(logits == float("-inf"), dim=1, keepdim=True)
+        logits = torch.where(known, logits, 0.0)
         logits = logits.expand(self.batch_size, *(-1 for i in range(X.ndim-1)))
 
         if self.random_state is None:
-            return torch.nn.functional.gumbel_softmax(logits, tau=self.tau,
+            y = torch.nn.functional.gumbel_softmax(logits, tau=self.tau,
                 hard=True, dim=1)
+        else:
+            if self._generator is None or self._generator.device != logits.device:
+                self._generator = torch.Generator(device=logits.device)
+                self._generator.manual_seed(self.random_state)
 
-        if self._generator is None or self._generator.device != logits.device:
-            self._generator = torch.Generator(device=logits.device)
-            self._generator.manual_seed(self.random_state)
+            y = _gumbel_softmax_hard(logits, self.tau, 1, self._generator)
 
-        return _gumbel_softmax_hard(logits, self.tau, 1, self._generator)
+        return y * known
         
 
     def fit_transform(self, X, y_bar):
