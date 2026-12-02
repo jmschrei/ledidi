@@ -852,3 +852,16 @@ def test_ledidi_n_samples_detached(model, X, y_bar):
 	assert not X_bar.requires_grad
 	assert X_bar.grad_fn is None
 	assert X_bar.shape == (8, 4, 12)
+
+
+def test_ledidi_does_not_mutate_caller_initial_weights(model, X, y_bar):
+	initial_weights = torch.full((1, 4, 12), 2.0)
+	expected = initial_weights.clone()
+
+	designer = Ledidi(model, shape=(4, 12), initial_weights=initial_weights,
+		max_iter=3, verbose=False)
+	designer.fit_transform(X, y_bar)
+
+	assert not torch.equal(designer.weights.detach(), expected)
+	assert torch.equal(initial_weights, expected)
+	assert not initial_weights.requires_grad

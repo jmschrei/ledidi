@@ -481,6 +481,7 @@ class Ledidi(torch.nn.Module):
             initial_weights = torch.zeros(1, *shape, dtype=torch.float32,
                 requires_grad=True)
         else:
+            initial_weights = initial_weights.detach().clone()
             initial_weights.requires_grad = True
         
         self.weights = torch.nn.Parameter(initial_weights)
