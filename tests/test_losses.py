@@ -340,3 +340,16 @@ def test_gaploss_ceiling_weight_non_numeric(in_mask):
 def test_gaploss_ceiling_weight_non_positive(in_mask):
 	with pytest.raises(ValueError):
 		GapLoss(in_mask, ceiling=1.0, ceiling_weight=0.0)
+
+
+_accel = 'cuda' if torch.cuda.is_available() else (
+	'mps' if torch.backends.mps.is_available() else None)
+
+
+@pytest.mark.skipif(_accel is None, reason="needs a cuda or mps device")
+def test_gaploss_floor_other_device(in_mask):
+	# in_mask and floor are built on the CPU; y_hat lives on the accelerator.
+	loss = GapLoss(in_mask, floor=0.1, ceiling=2.0)
+	y_hat = torch.randn(3, in_mask.shape[0], device=_accel)
+
+	assert loss(y_hat, None).device.type == _accel

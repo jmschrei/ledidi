@@ -270,7 +270,8 @@ class GapLoss():
 
 		off_target = y_hat[:, ~self.in_mask]
 		if self.floor is not None:
-			off_target = torch.clamp(off_target, min=self.floor[~self.in_mask])
+			floor = self.floor.to(y_hat.device)
+			off_target = torch.clamp(off_target, min=floor[~self.in_mask])
 
 		if self.off_reduction == 'max':
 			off_target = off_target.max(dim=-1).values
